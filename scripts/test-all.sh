@@ -3,7 +3,7 @@
 #   bash scripts/test-all.sh
 #
 # What it does:
-#   1. loads the variables it needs from .env.local (repo root): AWS_*, S3_*, DB_*
+#   1. loads the variables it needs from .env.local (repo root): AWS_*, S3_*, DB_*, JWT_*
 #   2. stops early, saying which variable is missing
 #   3. runs ALL tests of both services, including the *IT tests that talk to the real database and S3
 #   4. prints one summary line per test class, and fails if anything failed or was skipped
@@ -19,14 +19,14 @@ if [ -f "$ENV_FILE" ]; then
     val="${line#*=}"
     val="${val#\"}"; val="${val%\"}"; val="${val#\'}"; val="${val%\'}"
     export "$key=$val"
-  done < <(grep -E '^(AWS_[A-Z0-9_]+|S3_[A-Z_]+|DB_[A-Z_]+)=' "$ENV_FILE")
+  done < <(grep -E '^(AWS_[A-Z0-9_]+|S3_[A-Z_]+|DB_[A-Z_]+|JWT_[A-Z_]+)=' "$ENV_FILE")
 else
   echo "note: $ENV_FILE not found, using the variables already set in this terminal"
 fi
 
 # --- 2. check the required variables (DB_PASSWORD may be empty, but it must be set)
 missing=0
-for v in DB_HOST DB_USERNAME DB_PASSWORD AWS_ENDPOINT_URL_S3 AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
+for v in DB_HOST DB_USERNAME DB_PASSWORD AWS_ENDPOINT_URL_S3 AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY JWT_SECRET; do
   if [ -z "${!v+x}" ]; then echo "MISSING variable: $v"; missing=1; fi
 done
 if [ "$missing" -ne 0 ]; then
