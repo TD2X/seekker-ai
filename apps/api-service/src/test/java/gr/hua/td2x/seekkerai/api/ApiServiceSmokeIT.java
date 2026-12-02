@@ -1,6 +1,8 @@
 package gr.hua.td2x.seekkerai.api;
 
 import gr.hua.td2x.seekkerai.api.document.port.ObjectStoragePort;
+import gr.hua.td2x.seekkerai.api.document.service.DocumentUploadService;
+import gr.hua.td2x.seekkerai.api.document.service.UploadResult;
 import gr.hua.td2x.seekkerai.api.document.repository.DocumentChunkRepository;
 import gr.hua.td2x.seekkerai.api.document.repository.DocumentRepository;
 import gr.hua.td2x.seekkerai.api.document.repository.ProcessingJobRepository;
@@ -12,6 +14,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
 import javax.sql.DataSource;
+import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -61,6 +64,7 @@ class ApiServiceSmokeIT {
     @Autowired DocumentChunkRepository chunks;
     @Autowired ProcessingJobRepository jobs;
     @Autowired OutboxEventRepository outbox;
+    @Autowired DocumentUploadService uploads;
 
     // ---------- 1 + 2: application, migrations, tables ----------
 
@@ -195,6 +199,40 @@ class ApiServiceSmokeIT {
         assertSqlState(FOREIGN_KEY_VIOLATION, c -> insertOutboxEvent(c, UUID.randomUUID()));
     }
 
+    // ---------- 3c: the whole upload flow (real database + real S3) ----------
+
+    @Test
+    void uploadingTheSameFileTwiceStoresItOnlyOnce() throws Exception {
+        byte[] pdf = ("%PDF-1.4 smoke " + UUID.randomUUID()).getBytes(StandardCharsets.US_ASCII);
+        UUID user;
+        try (Connection c = dataSource.getConnection()) {
+            user = insertUser(c);   // committed on purpose: the service uses its own connection
+        }
+        String key = null;
+        try {
+            UploadResult first = uploads.upload(user, "a.pdf", "application/pdf", new ByteArrayInputStream(pdf));
+            UploadResult second = uploads.upload(user, "a.pdf", "application/pdf", new ByteArrayInputStream(pdf));
+            key = first.document().getObjectKey();
+
+            assertTrue(first.created());
+            assertFalse(second.created());
+            assertEquals(first.document().getId(), second.document().getId());
+            assertTrue(storage.exists(key), "the PDF must be in S3");
+            assertEquals(1, count("SELECT count(*) FROM documents WHERE user_id = ?", user));
+            assertEquals(1, count("SELECT count(*) FROM outbox_events WHERE aggregate_id = ?",
+                    first.document().getId()));
+        } finally {
+            try (Connection c = dataSource.getConnection();
+                 PreparedStatement ps = c.prepareStatement("DELETE FROM users WHERE id = ?")) {
+                ps.setObject(1, user);   // cascades to documents and outbox_events
+                ps.executeUpdate();
+            }
+            if (key != null) {
+                storage.delete(key);
+            }
+        }
+    }
+
     // ---------- 4: S3 through the Spring bean ----------
 
     @Test
@@ -238,6 +276,16 @@ class ApiServiceSmokeIT {
     private void assertSqlState(String expected, SqlWork work) {
         SQLException e = assertThrows(SQLException.class, () -> inRolledBackTransaction(work));
         assertEquals(expected, e.getSQLState(), "unexpected database error: " + e.getMessage());
+    }
+
+    private int count(String sql, UUID id) throws SQLException {
+        try (Connection c = dataSource.getConnection(); PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setObject(1, id);
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
     }
 
     private static UUID insertUser(Connection c) throws SQLException {
