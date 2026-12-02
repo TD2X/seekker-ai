@@ -45,6 +45,24 @@ public class User {
     protected User() {
         // Required by JPA
     }
+
+    public User(
+            String email,
+            String passwordHash,
+            String firstName,
+            String lastName
+    ) {
+        this.id = UUID.randomUUID();
+        this.email = email;
+        this.passwordHash = passwordHash;
+        this.firstName = firstName;
+        this.lastName = lastName;
+
+        OffsetDateTime now = OffsetDateTime.now();
+        this.createdAt = now;
+        this.updatedAt = now;
+    }
+
     //setters getters
     public List<Document> getDocuments() {
         return documents;
