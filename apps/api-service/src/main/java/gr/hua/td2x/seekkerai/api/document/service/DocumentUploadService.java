@@ -9,6 +9,8 @@ import gr.hua.td2x.seekkerai.api.messaging.repository.OutboxEventRepository;
 import gr.hua.td2x.seekkerai.api.user.repository.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import gr.hua.td2x.seekkerai.api.messaging.model.DocumentProcessingRequestedEvent;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -31,17 +33,17 @@ public class DocumentUploadService {
 
     private final DocumentRepository documents;
     private final OutboxEventRepository outbox;
-    private final UserRepository users;
     private final ObjectStoragePort storage;
+    private final JsonMapper jsonMapper;
 
     public DocumentUploadService(DocumentRepository documents,
                                  OutboxEventRepository outbox,
-                                 UserRepository users,
-                                 ObjectStoragePort storage) {
+                                 ObjectStoragePort storage,
+                                 JsonMapper jsonMapper) {
         this.documents = documents;
         this.outbox = outbox;
-        this.users = users;
         this.storage = storage;
+        this.jsonMapper = jsonMapper;
     }
 
     // @Transactional = the document row and the outbox row are saved together, or not at all.
@@ -75,14 +77,19 @@ public class DocumentUploadService {
             putInStorage(objectKey, bytes);
         }
 
-        // 5. DATABASE: one row for the document (status PENDING) + one outbox row.
-        //    The outbox row is the "message to send to the queue later" (RabbitMQ comes in the next phase).
-        Document document = Document.create(users.getReferenceById(userId), cleanName(filename),
+        // 5. DATABASE: insert the document only if it does not exist yet, then the outbox row.
+        //Both run in the same @Transactional, so they are saved together or not at all.
+        int inserted = documents.insertIfAbsent(UUID.randomUUID(), userId, cleanName(filename),
                 objectKey, "application/pdf", bytes.length, sha256);
-        documents.save(document);
 
-        String message = "{\"documentId\":\"" + document.getId() + "\",\"userId\":\"" + userId
-                + "\",\"objectKey\":\"" + objectKey + "\"}";
+        Document document = documents.findByUserIdAndSha256(userId, sha256).orElseThrow();
+        if (inserted == 0) {
+            // another request saved the same file a moment ago: return that one
+            return new UploadResult(document, false);
+        }
+
+        String message = jsonMapper.writeValueAsString(new DocumentProcessingRequestedEvent(
+                document.getId().toString(), userId.toString(), objectKey));
         outbox.save(OutboxEvent.create(document.getId(), "DocumentUploaded", message));
 
         return new UploadResult(document, true);
