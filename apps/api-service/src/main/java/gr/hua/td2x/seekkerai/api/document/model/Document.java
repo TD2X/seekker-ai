@@ -33,6 +33,10 @@ public class Document {
     @Column(nullable = false, length = 30)
     private String status;
 
+    // SHA-256 of the file bytes (64 lowercase hex chars). Same user + same hash = same document.
+    @Column(name = "sha256", length = 64)
+    private String sha256;
+
     @Column(name = "created_at", nullable = false)
     private OffsetDateTime createdAt;
 
@@ -47,6 +51,28 @@ public class Document {
 
     protected Document() {
         // Required by JPA
+    }
+
+    /** Creates a new document in status PENDING with its own id and timestamps. */
+    public static Document create(User user, String filename, String objectKey,
+                                  String contentType, long fileSize, String sha256) {
+        Document document = new Document();
+        document.id = UUID.randomUUID();
+        document.user = user;
+        document.filename = filename;
+        document.objectKey = objectKey;
+        document.contentType = contentType;
+        document.fileSize = fileSize;
+        document.sha256 = sha256;
+        document.status = "PENDING";
+        OffsetDateTime now = OffsetDateTime.now();
+        document.createdAt = now;
+        document.updatedAt = now;
+        return document;
+    }
+
+    public String getSha256() {
+        return sha256;
     }
     public List<DocumentChunk> getChunks() {
         return chunks;

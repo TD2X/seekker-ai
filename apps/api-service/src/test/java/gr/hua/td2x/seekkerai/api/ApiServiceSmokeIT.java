@@ -4,6 +4,7 @@ import gr.hua.td2x.seekkerai.api.document.port.ObjectStoragePort;
 import gr.hua.td2x.seekkerai.api.document.repository.DocumentChunkRepository;
 import gr.hua.td2x.seekkerai.api.document.repository.DocumentRepository;
 import gr.hua.td2x.seekkerai.api.document.repository.ProcessingJobRepository;
+import gr.hua.td2x.seekkerai.api.messaging.repository.OutboxEventRepository;
 import gr.hua.td2x.seekkerai.api.user.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -59,6 +60,7 @@ class ApiServiceSmokeIT {
     @Autowired DocumentRepository documents;
     @Autowired DocumentChunkRepository chunks;
     @Autowired ProcessingJobRepository jobs;
+    @Autowired OutboxEventRepository outbox;
 
     // ---------- 1 + 2: application, migrations, tables ----------
 
@@ -97,6 +99,15 @@ class ApiServiceSmokeIT {
         assertTrue(documents.count() >= 0);
         assertTrue(chunks.count() >= 0);
         assertTrue(jobs.count() >= 0);
+        assertTrue(outbox.count() >= 0);
+    }
+
+    @Test
+    void newRepositoryQueriesAreValid() {
+        UUID nobody = UUID.randomUUID();
+        assertTrue(documents.findByUserIdAndSha256(nobody, "a".repeat(64)).isEmpty());
+        assertTrue(documents.findByUserIdOrderByCreatedAtDesc(nobody).isEmpty());
+        assertTrue(outbox.findByAggregateId(nobody).isEmpty());
     }
 
     // ---------- 3: the database rules ----------
