@@ -3,6 +3,11 @@ spring:
   application:
     name: api-service
 
+  servlet:
+    multipart:
+      max-file-size: 25MB
+      max-request-size: 26MB
+
   datasource:
     # DB_HOST includes the port when needed (e.g. localhost:5433).
     # DB_SSLMODE: "require" for Neon (default), "disable" for a local Postgres.

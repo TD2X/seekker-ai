@@ -1,9 +1,12 @@
 package gr.hua.td2x.seekkerai.api;
 
 import gr.hua.td2x.seekkerai.api.document.port.ObjectStoragePort;
+import gr.hua.td2x.seekkerai.api.document.service.DocumentUploadService;
+import gr.hua.td2x.seekkerai.api.document.service.UploadResult;
 import gr.hua.td2x.seekkerai.api.document.repository.DocumentChunkRepository;
 import gr.hua.td2x.seekkerai.api.document.repository.DocumentRepository;
 import gr.hua.td2x.seekkerai.api.document.repository.ProcessingJobRepository;
+import gr.hua.td2x.seekkerai.api.messaging.repository.OutboxEventRepository;
 import gr.hua.td2x.seekkerai.api.user.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -11,6 +14,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
 import javax.sql.DataSource;
+import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -59,6 +63,8 @@ class ApiServiceSmokeIT {
     @Autowired DocumentRepository documents;
     @Autowired DocumentChunkRepository chunks;
     @Autowired ProcessingJobRepository jobs;
+    @Autowired OutboxEventRepository outbox;
+    @Autowired DocumentUploadService uploads;
 
     // ---------- 1 + 2: application, migrations, tables ----------
 
@@ -81,7 +87,7 @@ class ApiServiceSmokeIT {
              PreparedStatement ps = c.prepareStatement(
                      "SELECT count(*) FROM information_schema.tables "
                              + "WHERE table_schema = current_schema() AND table_name = ?")) {
-            for (String table : List.of("users", "documents", "document_chunks", "processing_jobs")) {
+            for (String table : List.of("users", "documents", "document_chunks", "processing_jobs", "outbox_events")) {
                 ps.setString(1, table);
                 try (ResultSet rs = ps.executeQuery()) {
                     rs.next();
@@ -97,6 +103,15 @@ class ApiServiceSmokeIT {
         assertTrue(documents.count() >= 0);
         assertTrue(chunks.count() >= 0);
         assertTrue(jobs.count() >= 0);
+        assertTrue(outbox.count() >= 0);
+    }
+
+    @Test
+    void newRepositoryQueriesAreValid() {
+        UUID nobody = UUID.randomUUID();
+        assertTrue(documents.findByUserIdAndSha256(nobody, "a".repeat(64)).isEmpty());
+        assertTrue(documents.findByUserIdOrderByCreatedAtDesc(nobody).isEmpty());
+        assertTrue(outbox.findByAggregateId(nobody).isEmpty());
     }
 
     // ---------- 3: the database rules ----------
@@ -132,6 +147,90 @@ class ApiServiceSmokeIT {
             insertJob(c, document, 1);
             insertJob(c, document, 1);   // same document + same attempt number
         });
+    }
+
+    // ---------- 3b: V6 rules (deduplication + outbox) ----------
+
+    private static final String SHA_A = "a".repeat(64);
+    private static final String SHA_B = "b".repeat(64);
+
+    @Test
+    void sameFileTwiceForTheSameUserIsRejected() {
+        assertSqlState(UNIQUE_VIOLATION, c -> {
+            UUID user = insertUser(c);
+            insertDocument(c, user, 10, "PENDING", SHA_A);
+            insertDocument(c, user, 10, "PENDING", SHA_A);   // same user + same bytes
+        });
+    }
+
+    @Test
+    void sameFileForDifferentUsersIsAllowed() throws Exception {
+        inRolledBackTransaction(c -> {
+            insertDocument(c, insertUser(c), 10, "PENDING", SHA_A);
+            insertDocument(c, insertUser(c), 10, "PENDING", SHA_A);   // other user, same bytes: fine
+        });
+    }
+
+    @Test
+    void differentFilesForTheSameUserAreAllowed() throws Exception {
+        inRolledBackTransaction(c -> {
+            UUID user = insertUser(c);
+            insertDocument(c, user, 10, "PENDING", SHA_A);
+            insertDocument(c, user, 10, "PENDING", SHA_B);
+        });
+    }
+
+    @Test
+    void malformedSha256IsRejected() {
+        assertSqlState(CHECK_VIOLATION,
+                c -> insertDocument(c, insertUser(c), 10, "PENDING", "NOT-A-HASH"));
+    }
+
+    @Test
+    void outboxEventForAnExistingDocumentCanBeInserted() throws Exception {
+        inRolledBackTransaction(c -> {
+            UUID document = insertDocument(c, insertUser(c), 10, "PENDING", SHA_A);
+            insertOutboxEvent(c, document);
+        });
+    }
+
+    @Test
+    void outboxEventForAnUnknownDocumentIsRejected() {
+        assertSqlState(FOREIGN_KEY_VIOLATION, c -> insertOutboxEvent(c, UUID.randomUUID()));
+    }
+
+    // ---------- 3c: the whole upload flow (real database + real S3) ----------
+
+    @Test
+    void uploadingTheSameFileTwiceStoresItOnlyOnce() throws Exception {
+        byte[] pdf = ("%PDF-1.4 smoke " + UUID.randomUUID()).getBytes(StandardCharsets.US_ASCII);
+        UUID user;
+        try (Connection c = dataSource.getConnection()) {
+            user = insertUser(c);   // committed on purpose: the service uses its own connection
+        }
+        String key = null;
+        try {
+            UploadResult first = uploads.upload(user, "a.pdf", "application/pdf", new ByteArrayInputStream(pdf));
+            UploadResult second = uploads.upload(user, "a.pdf", "application/pdf", new ByteArrayInputStream(pdf));
+            key = first.document().getObjectKey();
+
+            assertTrue(first.created());
+            assertFalse(second.created());
+            assertEquals(first.document().getId(), second.document().getId());
+            assertTrue(storage.exists(key), "the PDF must be in S3");
+            assertEquals(1, count("SELECT count(*) FROM documents WHERE user_id = ?", user));
+            assertEquals(1, count("SELECT count(*) FROM outbox_events WHERE aggregate_id = ?",
+                    first.document().getId()));
+        } finally {
+            try (Connection c = dataSource.getConnection();
+                 PreparedStatement ps = c.prepareStatement("DELETE FROM users WHERE id = ?")) {
+                ps.setObject(1, user);   // cascades to documents and outbox_events
+                ps.executeUpdate();
+            }
+            if (key != null) {
+                storage.delete(key);
+            }
+        }
     }
 
     // ---------- 4: S3 through the Spring bean ----------
@@ -179,6 +278,16 @@ class ApiServiceSmokeIT {
         assertEquals(expected, e.getSQLState(), "unexpected database error: " + e.getMessage());
     }
 
+    private int count(String sql, UUID id) throws SQLException {
+        try (Connection c = dataSource.getConnection(); PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setObject(1, id);
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
     private static UUID insertUser(Connection c) throws SQLException {
         UUID id = UUID.randomUUID();
         try (PreparedStatement ps = c.prepareStatement(
@@ -191,18 +300,34 @@ class ApiServiceSmokeIT {
     }
 
     private static UUID insertDocument(Connection c, UUID userId, long size, String status) throws SQLException {
+        return insertDocument(c, userId, size, status, null);
+    }
+
+    private static UUID insertDocument(Connection c, UUID userId, long size, String status, String sha256)
+            throws SQLException {
         UUID id = UUID.randomUUID();
         try (PreparedStatement ps = c.prepareStatement(
-                "INSERT INTO documents (id, user_id, filename, object_key, content_type, file_size, status) "
-                        + "VALUES (?, ?, 'smoke.pdf', ?, 'application/pdf', ?, ?)")) {
+                "INSERT INTO documents (id, user_id, filename, object_key, content_type, file_size, status, sha256) "
+                        + "VALUES (?, ?, 'smoke.pdf', ?, 'application/pdf', ?, ?, ?)")) {
             ps.setObject(1, id);
             ps.setObject(2, userId);
             ps.setString(3, "it/smoke-" + id + ".pdf");
             ps.setLong(4, size);
             ps.setString(5, status);
+            ps.setString(6, sha256);
             ps.executeUpdate();
         }
         return id;
+    }
+
+    private static void insertOutboxEvent(Connection c, UUID documentId) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(
+                "INSERT INTO outbox_events (id, aggregate_id, event_type, payload) "
+                        + "VALUES (?, ?, 'DocumentUploaded', '{}')")) {
+            ps.setObject(1, UUID.randomUUID());
+            ps.setObject(2, documentId);
+            ps.executeUpdate();
+        }
     }
 
     private static void insertJob(Connection c, UUID documentId, int attempt) throws SQLException {
