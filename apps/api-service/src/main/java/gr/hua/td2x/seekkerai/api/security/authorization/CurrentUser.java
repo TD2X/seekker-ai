@@ -1,6 +1,4 @@
 package gr.hua.td2x.seekkerai.api.security.authorization;
-package gr.hua.td2x.seekkerai.api.security.authorization;
-
 import java.util.UUID;
 
 import org.springframework.security.core.Authentication;
