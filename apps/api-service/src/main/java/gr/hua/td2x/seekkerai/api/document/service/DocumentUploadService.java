@@ -68,7 +68,13 @@ public class DocumentUploadService {
         // 3. DUPLICATE? If this user already uploaded the same file, return it and stop.
         Optional<Document> existing = documents.findByUserIdAndSha256(userId, sha256);
         if (existing.isPresent()) {
-            return new UploadResult(existing.get(), false);
+            Document document = existing.get();
+            return new UploadResult(
+                    document.getId(),
+                    document.getFilename(),
+                    document.getStatus(),
+                    false
+            );
         }
 
         // 4. STORAGE: save the bytes in S3. The key contains the fingerprint, so the same file is stored only once.
@@ -85,14 +91,24 @@ public class DocumentUploadService {
         Document document = documents.findByUserIdAndSha256(userId, sha256).orElseThrow();
         if (inserted == 0) {
             // another request saved the same file a moment ago: return that one
-            return new UploadResult(document, false);
+            return new UploadResult(
+                    document.getId(),
+                    document.getFilename(),
+                    document.getStatus(),
+                    false
+            );
         }
 
         String message = jsonMapper.writeValueAsString(new DocumentProcessingRequestedEvent(
                 document.getId().toString(), userId.toString(), objectKey));
         outbox.save(OutboxEvent.create(document.getId(), "DocumentUploaded", message));
 
-        return new UploadResult(document, true);
+        return new UploadResult(
+                document.getId(),
+                document.getFilename(),
+                document.getStatus(),
+                true
+        );
     }
 
     // ---- small helpers ----
