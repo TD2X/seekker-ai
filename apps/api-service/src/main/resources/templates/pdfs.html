@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="https://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout" layout:decorate="~{base}">
+<head><title>PDFs</title></head>
+<body>
+<main layout:fragment="main">
+    <div class="stage" data-protected="data-protected">
+        <h1 class="hero-title">My PDFs</h1>
+        <div id="msg" class="alert wide" hidden="hidden"></div>
+        <div class="card wide">
+            <table class="table">
+                <thead><tr><th>File</th><th>Status</th><th>Size</th><th>Uploaded</th></tr></thead>
+                <tbody id="pdfBody"></tbody>
+            </table>
+        </div>
+    </div>
+</main>
+</body>
+</html>

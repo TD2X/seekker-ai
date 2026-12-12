@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="https://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout" layout:decorate="~{base}">
+<head><title>Logout</title></head>
+<body>
+<main layout:fragment="main">
+    <div class="stage">
+        <h1 class="hero-title">Log out?</h1>
+        <p class="hero-sub">Your token will be removed from this browser.</p>
+        <div class="card">
+            <button class="btn" id="logoutBtn" type="button">Yes, log me out</button>
+            <a class="btn ghost" th:href="@{/}">Cancel</a>
+        </div>
+    </div>
+</main>
+</body>
+</html>

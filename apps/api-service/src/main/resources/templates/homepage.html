@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="https://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout" layout:decorate="~{base}">
+<head><title>Search</title></head>
+<body>
+<main layout:fragment="main">
+    <div class="stage" data-protected="data-protected">
+        <div class="hero-logo"><span data-eye="5"></span></div>
+        <h1 class="hero-title">Seekker<b>AI</b></h1>
+        <p class="hero-sub">Ask questions based on your selected PDFs.<br/>Get accurate answers, fast.</p>
+
+        <div id="msg" class="alert ask-alert" hidden="hidden"></div>
+
+        <form class="ask" id="askForm">
+            <svg class="spark" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M10 2l1.9 5.6L17.5 9.5l-5.6 1.9L10 17l-1.9-5.6L2.5 9.5l5.6-1.9z"/><path d="M18.5 14l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9z"/></svg>
+            <textarea id="q" placeholder="Ask a question about your PDFs…" aria-label="Question"></textarea>
+            <button class="send" type="submit" aria-label="Send">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 11.5L21 3l-8.5 18-2.3-7.2z"/><path d="M10.2 13.8L21 3"/></svg>
+            </button>
+        </form>
+
+        <div class="chips">
+            <div class="chip-wrap">
+                <button class="chip select" id="selBtn" type="button" aria-haspopup="true">
+                    <span class="left">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5"/></svg>
+                        <span id="selLabel">Loading…</span>
+                    </span>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+                </button>
+                <div class="menu" id="menu"></div>
+            </div>
+            <button class="chip clear" id="clearBtn" type="button">Clear</button>
+        </div>
+    </div>
+</main>
+</body>
+</html>

@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="https://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout" layout:decorate="~{base}">
+<head><title>Upload</title></head>
+<body>
+<main layout:fragment="main">
+    <div class="stage" data-protected="data-protected">
+        <h1 class="hero-title">Upload PDF</h1>
+        <p class="hero-sub">PDF files only, up to 25 MB.</p>
+
+        <form class="card" id="uploadForm" novalidate="novalidate">
+            <div id="msg" class="alert" hidden="hidden"></div>
+            <label class="field"><span>PDF file</span>
+                <input type="file" name="file" accept="application/pdf"/></label>
+            <button class="btn" type="submit">Upload</button>
+        </form>
+    </div>
+</main>
+</body>
+</html>

@@ -8,7 +8,10 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import gr.hua.td2x.seekkerai.api.document.service.GetDocumentsService;
+import gr.hua.td2x.seekkerai.api.document.service.DocumentSummary;
 
+import java.util.List;
 import java.io.IOException;
 import java.util.UUID;
 
@@ -17,9 +20,18 @@ import java.util.UUID;
 public class DocumentController {
 
     private final DocumentUploadService uploadService;
+    private final GetDocumentsService getDocService;
 
-    public DocumentController(DocumentUploadService uploadService) {
+    public DocumentController(DocumentUploadService uploadService,
+                              GetDocumentsService getDocService) {
         this.uploadService = uploadService;
+        this.getDocService = getDocService;
+    }
+
+    @GetMapping
+    public List<DocumentSummary> list(Authentication authentication) {
+        UUID userId = UUID.fromString(authentication.getName());
+        return getDocService.listForUser(userId);
     }
 
     @PostMapping(

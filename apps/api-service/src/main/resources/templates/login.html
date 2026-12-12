@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="https://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout" layout:decorate="~{base}">
+<head><title>Login</title></head>
+<body>
+<main layout:fragment="main">
+    <div class="stage">
+        <div class="hero-logo"><span data-eye="4"></span></div>
+        <h1 class="hero-title">Seekker<b>AI</b></h1>
+        <p class="hero-sub">Log in to search your PDFs.</p>
+
+        <form class="card" id="loginForm" novalidate="novalidate">
+            <div id="msg" class="alert" hidden="hidden"></div>
+            <label class="field"><span>Email</span><input type="email" name="email" autofocus="autofocus"/></label>
+            <label class="field"><span>Password</span><input type="password" name="password"/></label>
+            <button class="btn" type="submit">Log in</button>
+            <p class="muted">No account? <a th:href="@{/register}">Register</a></p>
+        </form>
+    </div>
+</main>
+</body>
+</html>

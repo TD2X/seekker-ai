@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="https://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout" layout:decorate="~{base}">
+<head><title>Register</title></head>
+<body>
+<main layout:fragment="main">
+    <div class="stage">
+        <h1 class="hero-title">Create account</h1>
+        <p class="hero-sub">Upload PDFs and ask questions about them.</p>
+
+        <form class="card" id="registerForm" novalidate="novalidate">
+            <div id="msg" class="alert" hidden="hidden"></div>
+            <label class="field"><span>First name</span><input type="text" name="firstName"/></label>
+            <label class="field"><span>Last name</span><input type="text" name="lastName"/></label>
+            <label class="field"><span>Email</span><input type="email" name="email"/></label>
+            <label class="field"><span>Password (8-72 characters)</span><input type="password" name="password"/></label>
+            <button class="btn" type="submit">Register</button>
+            <p class="muted">Already registered? <a th:href="@{/login}">Log in</a></p>
+        </form>
+    </div>
+</main>
+</body>
+</html>
