@@ -64,4 +64,17 @@ public class OutboxEvent {
     public OffsetDateTime getPublishedAt() { return publishedAt; }
     public int getAttempts() { return attempts; }
     public String getLastError() { return lastError; }
+
+    /** Called after the broker confirmed the message. */
+    public void markPublished() {
+        this.publishedAt = OffsetDateTime.now();
+        this.lastError = null;
+    }
+
+    /** Called when publishing failed: the row stays unpublished and will be tried again. */
+    public void markFailed(String error) {
+        this.attempts++;
+        this.lastError = error != null && error.length() > 1000 ? error.substring(0, 1000) : error;
+    }
+
 }
