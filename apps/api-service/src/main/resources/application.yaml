@@ -50,3 +50,4 @@ logging:
   level:
     org.springframework.security: DEBUG
     org.springframework.web: DEBUG
+    software.amazon.awssdk: DEBUG
