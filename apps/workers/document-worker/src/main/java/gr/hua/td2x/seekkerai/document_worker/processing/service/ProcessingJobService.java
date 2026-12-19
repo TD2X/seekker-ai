@@ -7,13 +7,17 @@ import gr.hua.td2x.seekkerai.document_worker.processing.repository.DocumentRepos
 import gr.hua.td2x.seekkerai.document_worker.processing.repository.ProcessingJobRepository;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
 @Service
 public class ProcessingJobService {
+
+    private static final int MAX_ATTEMPTS = 3;
 
     private final DocumentRepository documents;
     private final ProcessingJobRepository jobs;
@@ -22,17 +26,14 @@ public class ProcessingJobService {
             DocumentRepository documents,
             ProcessingJobRepository jobs
     ) {
+
         this.documents = documents;
         this.jobs = jobs;
     }
 
-    @Transactional
-    public ProcessingJob startProcessing(
-            UUID documentId,
-            UUID messageId
-    ) {
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public ProcessingJob startProcessing(UUID documentId, UUID messageId, int attemptNumber) {
 
-        // 1. Lock the document row
         Document document = documents.findByIdForUpdate(documentId)
                 .orElseThrow(() ->
                         new IllegalStateException(
@@ -40,40 +41,46 @@ public class ProcessingJobService {
                         )
                 );
 
-        // 2. Check whether this message was already processed
-        var existingJob = jobs.findByIdempotencyKey(messageId);
+        if ("INDEXED".equals(document.getStatus())) {
+            return null;
+        }
+
+        UUID idempotencyKey = UUID.nameUUIDFromBytes(
+                (messageId + ":" + attemptNumber)
+                        .getBytes(StandardCharsets.UTF_8)
+        );
+
+        var existingJob = jobs.findByIdempotencyKey(idempotencyKey);
 
         if (existingJob.isPresent()) {
             return existingJob.get();
         }
 
-        // 3. Do not process an already indexed document
-        if ("INDEXED".equals(document.getStatus())) {
-            return null;
+        int nextAttempt = jobs.findLastAttemptNumber(documentId) + 1;
+
+        if (attemptNumber != nextAttempt) {
+            throw new IllegalStateException(
+                    "Unexpected attempt number. Expected: "
+                            + nextAttempt + ", received: " + attemptNumber
+            );
         }
 
-        // 4. Calculate next attempt number
-        int nextAttempt =
-                jobs.findLastAttemptNumber(documentId) + 1;
-
-        // 5. Create processing job
         ProcessingJob job = new ProcessingJob(
                 UUID.randomUUID(),
                 document,
-                nextAttempt,
-                messageId
+                attemptNumber,
+                idempotencyKey
         );
 
         jobs.save(job);
 
-        // 6. Update document status
         document.setStatus("PROCESSING");
         document.setUpdatedAt(OffsetDateTime.now());
 
         return job;
     }
 
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void completeProcessing(UUID jobId) {
 
         ProcessingJob job = jobs.findById(jobId)
@@ -97,8 +104,8 @@ public class ProcessingJobService {
         document.setUpdatedAt(OffsetDateTime.now());
     }
 
-    @Transactional
-    public void failProcessing(UUID jobId, String errorMessage) {
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void failProcessing(UUID jobId, String errorMessage, boolean finalAttempt) {
 
         ProcessingJob job = jobs.findById(jobId)
                 .orElseThrow(() ->
@@ -117,7 +124,12 @@ public class ProcessingJobService {
 
         job.markFailed(errorMessage);
 
-        // Final document failure will be decided by the retry policy.
+        if (finalAttempt) {
+            document.setStatus("FAILED");
+        } else {
+            document.setStatus("PROCESSING");
+        }
+
         document.setUpdatedAt(OffsetDateTime.now());
     }
 }

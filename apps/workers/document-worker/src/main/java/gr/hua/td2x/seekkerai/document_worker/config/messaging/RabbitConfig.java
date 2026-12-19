@@ -1,4 +1,4 @@
-package gr.hua.td2x.seekkerai.worker.config.messaging;
+package gr.hua.td2x.seekkerai.document_worker.config.messaging;
 
 import org.springframework.amqp.core.Binding;
 import org.springframework.amqp.core.BindingBuilder;
@@ -7,6 +7,9 @@ import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.core.QueueBuilder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+
+import org.springframework.amqp.support.converter.JacksonJsonMessageConverter;
+import tools.jackson.databind.json.JsonMapper;
 
 @Configuration
 public class RabbitConfig {
@@ -60,5 +63,12 @@ public class RabbitConfig {
                 .bind(deadLetterQueue())
                 .to(deadLetterExchange())
                 .with(DEAD_LETTER_QUEUE);
+    }
+
+    @Bean
+    public JacksonJsonMessageConverter jacksonJsonMessageConverter(
+            JsonMapper jsonMapper
+    ) {
+        return new JacksonJsonMessageConverter(jsonMapper);
     }
 }
